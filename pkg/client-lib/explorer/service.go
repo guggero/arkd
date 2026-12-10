@@ -652,8 +652,10 @@ func (e *explorerSvc) trackWithWebsocket(ctx context.Context, connPool *connecti
 					return wsConn.conn.SetReadDeadline(time.Now().Add(pongInterval))
 				})
 				for {
-					var payload addressNotification
-					if err := wsConn.conn.ReadJSON(&payload); err != nil {
+					// A NextReader error is permanent: gorilla returns it on every later
+					// read and panics on the 1000th, so the connection is dead.
+					_, r, err := wsConn.conn.NextReader()
+					if err != nil {
 						// The connection was closed, nothing to do but return
 						if isCloseError(err) {
 							return
@@ -663,37 +665,41 @@ func (e *explorerSvc) trackWithWebsocket(ctx context.Context, connPool *connecti
 						// Since resetConnection makes use of a lock, its inner reconnection logic
 						// is executed to only one connection and once it is restored and the lock
 						// is released, all others will be restored as well
-						if isTimeoutError(err) {
-							log.Debugf(
-								"explorer: connection %d dropped, reconnecting...", wsConn.id,
-							)
+						log.Debugf(
+							"explorer: connection %d dropped (%v), reconnecting...",
+							wsConn.id, err,
+						)
 
-							addr := wsConn.address.get()
+						addr := wsConn.address.get()
 
-							if err := connPool.resetConnection(wsConn); err != nil {
+						if err := connPool.resetConnection(wsConn); err != nil {
+							go e.listeners.broadcast(clientlib.OnchainAddressEvent{
+								Error: fmt.Errorf(
+									"failed to reset connection for address %s and "+
+										"resubscription is required: %w", addr, err,
+								)})
+							return
+						}
+
+						if len(addr) > 0 {
+							if _, err := connPool.pushAddress(addr); err != nil {
 								go e.listeners.broadcast(clientlib.OnchainAddressEvent{
 									Error: fmt.Errorf(
-										"failed to reset connection for address %s and "+
+										"failed to resubscribe for address %s and "+
 											"resubscription is required: %w", addr, err,
 									)})
 								return
 							}
-
-							if len(addr) > 0 {
-								if _, err := connPool.pushAddress(addr); err != nil {
-									go e.listeners.broadcast(clientlib.OnchainAddressEvent{
-										Error: fmt.Errorf(
-											"failed to resubscribe for address %s and "+
-												"resubscription is required: %w", addr, err,
-										)})
-									return
-								}
-							}
-							log.Debugf("explorer: connection %d restored", wsConn.id)
-							// Get rid of this go routine
-							return
 						}
+						log.Debugf("explorer: connection %d restored", wsConn.id)
+						// Get rid of this go routine
+						return
+					}
 
+					// A decode error leaves the connection usable: report it and read
+					// the next message.
+					var payload addressNotification
+					if err := json.NewDecoder(r).Decode(&payload); err != nil {
 						go e.listeners.broadcast(clientlib.OnchainAddressEvent{Error: fmt.Errorf(
 							"failed to read message for address %s: %w",
 							wsConn.address.get(), err,

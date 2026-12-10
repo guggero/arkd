@@ -89,65 +89,6 @@ func TestIsCloseError(t *testing.T) {
 	}
 }
 
-func TestIsTimeoutError(t *testing.T) {
-	tests := []struct {
-		name     string
-		err      error
-		expected bool
-	}{
-		{
-			name:     "os.ErrDeadlineExceeded",
-			err:      os.ErrDeadlineExceeded,
-			expected: true,
-		},
-		{
-			name:     "context deadline exceeded",
-			err:      context.DeadlineExceeded,
-			expected: true,
-		},
-		{
-			name: "network timeout via net.OpError",
-			err: &net.OpError{
-				Op:  "read",
-				Err: &timeoutError{},
-			},
-			expected: true,
-		},
-		{
-			name:     "ECONNRESET",
-			err:      &net.OpError{Op: "read", Err: &os.SyscallError{Syscall: "read", Err: syscall.ECONNRESET}},
-			expected: true,
-		},
-		{
-			// CloseAbnormalClosure = TCP dropped without WS close frame → reconnect.
-			name:     "websocket abnormal closure triggers reconnect",
-			err:      &websocket.CloseError{Code: websocket.CloseAbnormalClosure},
-			expected: true,
-		},
-		{
-			name:     "broken pipe is not a timeout error",
-			err:      &net.OpError{Op: "write", Err: &os.SyscallError{Syscall: "write", Err: syscall.EPIPE}},
-			expected: false,
-		},
-		{
-			name:     "context canceled is not a timeout error",
-			err:      context.Canceled,
-			expected: false,
-		},
-		{
-			name:     "generic error is not a timeout error",
-			err:      fmt.Errorf("something went wrong"),
-			expected: false,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			require.Equal(t, tt.expected, isTimeoutError(tt.err))
-		})
-	}
-}
-
 // timeoutError is a helper that implements the Timeout() bool interface.
 type timeoutError struct{}
 

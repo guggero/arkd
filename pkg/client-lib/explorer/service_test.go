@@ -956,16 +956,14 @@ func TestAddressEventReceived(t *testing.T) {
 
 func TestReconnectionBehaviour(t *testing.T) {
 	// Tests cover the three branches in trackWithWebsocket's read goroutine:
-	//   1. isCloseError  → return silently (no reconnect)
-	//   2. isTimeoutError → resetConnection (reconnect)
-	//   3. else           → broadcast error, continue reading
+	//   1. NextReader error, isCloseError → return silently (no reconnect)
+	//   2. any other NextReader error     → resetConnection (reconnect)
+	//   3. JSON decode error              → broadcast error, continue reading
 	//
-	// Some error types (ECONNRESET, ErrDeadlineExceeded, EPIPE) cannot be
-	// reliably produced from server-side in an integration test. Their
-	// classification is verified by the unit tests in utils_test.go
-	// (TestIsCloseError, TestIsTimeoutError).
+	// EPIPE cannot be reliably produced from server-side in an integration
+	// test. Its classification is verified in TestIsCloseError (utils_test.go).
 
-	t.Run("reconnectable errors (isTimeoutError)", func(t *testing.T) {
+	t.Run("reconnectable errors (dead connection)", func(t *testing.T) {
 		t.Run("TCP drop without WS close frame (CloseAbnormalClosure)", func(t *testing.T) {
 			subscribed := make(chan struct{}, 1)
 
@@ -1050,10 +1048,86 @@ func TestReconnectionBehaviour(t *testing.T) {
 			}
 		})
 
-		// Note: ECONNRESET and ErrDeadlineExceeded also trigger reconnection
-		// via isTimeoutError, but these cannot be reliably produced from the
-		// server side in a cross-platform integration test.
-		// Their classification is verified in TestIsTimeoutError (utils_test.go).
+		t.Run("protocol error (neither timeout nor close)", func(t *testing.T) {
+			// A dead socket whose error is neither a timeout nor a close, like
+			// ENETUNREACH when a phone loses its network. gorilla returns the
+			// same error on every later read and panics on the 1000th, so the
+			// reader must reconnect instead of reading again.
+			subscribed := make(chan struct{}, 1)
+
+			ts := newTestServer(t)
+			ts.handleWS(func(connNum int, conn *websocket.Conn) {
+				switch connNum {
+				case 1:
+					_, _, _ = conn.ReadMessage() // track-addresses
+					select {
+					case subscribed <- struct{}{}:
+					default:
+					}
+					time.Sleep(20 * time.Millisecond)
+					// A text frame with RSV1 set and no extension negotiated:
+					// the client fails it as a protocol error.
+					_, _ = conn.UnderlyingConn().Write([]byte{0xC1, 0x00})
+					keepAliveWS(connNum, conn)
+				case 2:
+					keepAliveWS(connNum, conn)
+				case 3:
+					_, _, _ = conn.ReadMessage() // track-addresses (resubscription)
+					time.Sleep(50 * time.Millisecond)
+					_ = conn.WriteJSON(map[string]any{
+						"multi-address-transactions": map[string]any{
+							wsTestAddr: map[string]any{
+								"mempool": []map[string]any{
+									{
+										"txid":    "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+										"version": 1,
+										"vin":     []any{},
+										"vout": []map[string]any{
+											{
+												"scriptpubkey_address": wsTestAddr,
+												"value":                uint64(4000),
+												"scriptpubkey":         "0014ee8f7d4fc3dc18a3e4fd22e0e43b90fce5e5d77d",
+											},
+										},
+										"status": map[string]any{"confirmed": false},
+									},
+								},
+							},
+						},
+					})
+					keepAliveWS(connNum, conn)
+				default:
+					keepAliveWS(connNum, conn)
+				}
+			})
+
+			svc := makeExplorer(t, ts.URL)
+			svc.Start()
+			t.Cleanup(svc.Stop)
+
+			time.Sleep(50 * time.Millisecond)
+			events := svc.GetAddressesEvents()
+			require.NoError(t, svc.SubscribeForAddresses([]string{wsTestAddr}))
+
+			select {
+			case <-subscribed:
+			case <-time.After(3 * time.Second):
+				t.Fatal("server did not receive subscription")
+			}
+
+			select {
+			case ev := <-events:
+				require.NoError(t, ev.Error)
+				require.Len(t, ev.NewUtxos, 1)
+				require.Equal(
+					t,
+					"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+					ev.NewUtxos[0].Outpoint.Txid,
+				)
+			case <-time.After(5 * time.Second):
+				t.Fatal("explorer did not reconnect after a protocol error")
+			}
+		})
 	})
 
 	t.Run("non-reconnectable errors (isCloseError)", func(t *testing.T) {
@@ -1134,8 +1208,8 @@ func TestReconnectionBehaviour(t *testing.T) {
 
 	t.Run("unknown errors (else branch)", func(t *testing.T) {
 		t.Run("malformed JSON broadcasts error but keeps reading", func(t *testing.T) {
-			// Errors that don't match isCloseError or isTimeoutError land in
-			// the else branch: the error is broadcast to listeners but the read
+			// A JSON decode error leaves the connection usable: the error is
+			// broadcast to listeners but the read
 			// goroutine continues processing the next message. We verify this by:
 			//   1. Server sends invalid JSON → ReadJSON returns a decode error.
 			//   2. Client broadcasts an error event (decode error).
