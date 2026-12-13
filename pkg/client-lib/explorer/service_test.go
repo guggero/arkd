@@ -1206,12 +1206,12 @@ func TestReconnectionBehaviour(t *testing.T) {
 		// Its classification is verified in TestIsCloseError (utils_test.go).
 	})
 
-	t.Run("unknown errors (else branch)", func(t *testing.T) {
+	t.Run("decode errors (connection stays usable)", func(t *testing.T) {
 		t.Run("malformed JSON broadcasts error but keeps reading", func(t *testing.T) {
 			// A JSON decode error leaves the connection usable: the error is
-			// broadcast to listeners but the read
-			// goroutine continues processing the next message. We verify this by:
-			//   1. Server sends invalid JSON → ReadJSON returns a decode error.
+			// broadcast to listeners but the read goroutine continues with the
+			// next message. We verify this by:
+			//   1. Server sends invalid JSON → json Decode returns an error.
 			//   2. Client broadcasts an error event (decode error).
 			//   3. Server then sends a valid event → client processes it normally.
 			//   4. No reconnection occurs (connCount stays at 2 — one subscribed, one spare).
@@ -1229,7 +1229,7 @@ func TestReconnectionBehaviour(t *testing.T) {
 					// AND block on <-events, so the broadcast doesn't drop.
 					time.Sleep(200 * time.Millisecond)
 
-					// Send malformed JSON — ReadJSON will return a json.Decode error.
+					// Send malformed JSON — json Decode will return an error.
 					_ = conn.WriteMessage(websocket.TextMessage, []byte("not valid json {{{"))
 
 					// Then send a valid event to prove the goroutine kept reading.
