@@ -9,7 +9,6 @@ import (
 	"math"
 	"net"
 	"net/url"
-	"os"
 	"strings"
 	"syscall"
 
@@ -88,7 +87,7 @@ func deriveWsURL(baseUrl string) (string, error) {
 // net.ErrClosed (locally closed), context cancellation, and broken pipe (EPIPE).
 //
 // Note: CloseAbnormalClosure is intentionally excluded — it means the connection was
-// dropped unexpectedly and should trigger reconnection via isTimeoutError.
+// dropped unexpectedly and should trigger reconnection.
 func isCloseError(err error) bool {
 	// Check for explicit websocket close errors (clean / intentional shutdown only)
 	if websocket.IsCloseError(
@@ -117,39 +116,6 @@ func isCloseError(err error) bool {
 		return true
 	}
 
-	return false
-}
-
-// isTimeoutError determines if an error indicates a timeout.
-func isTimeoutError(err error) bool {
-	// Check for timeout/deadline errors (network disconnection)
-	// First check with os.IsTimeout (doesn't unwrap)
-	if os.IsTimeout(err) {
-		return true
-	}
-	// Then check wrapped errors for timeout interface
-	var timeoutErr interface{ Timeout() bool }
-	if errors.As(err, &timeoutErr) && timeoutErr.Timeout() {
-		return true
-	}
-	if errors.Is(err, os.ErrDeadlineExceeded) {
-		return true
-	}
-	if errors.Is(err, context.DeadlineExceeded) {
-		return true
-	}
-	if errors.Is(err, syscall.ECONNRESET) {
-		return true
-	}
-
-	// CloseAbnormalClosure means the TCP connection was dropped without a WebSocket
-	// close frame (e.g. server crash, NAT timeout, network interruption). Treat it
-	// like a timeout so the read goroutine triggers reconnection.
-	if websocket.IsCloseError(err, websocket.CloseAbnormalClosure) {
-		return true
-	}
-
-	// All other errors are potentially temporary (should retry with circuit breaker)
 	return false
 }
 

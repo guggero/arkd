@@ -33,6 +33,9 @@ type connectionPool struct {
 	wsURL                string
 	ctx                  context.Context
 	noMoreConnections    bool
+	// nextConnId never reuses an id: resetConnection deletes ids out of
+	// order, so len(connections) can name a connection that is still open.
+	nextConnId int
 }
 
 func newConnectionPool(ctx context.Context, wsURL string) (*connectionPool, error) {
@@ -90,7 +93,8 @@ func (cp *connectionPool) addConnection() error {
 
 	// Retry connection until successful or context is done
 	var conn *websocket.Conn
-	connId := len(cp.connections)
+	connId := cp.nextConnId
+	cp.nextConnId++
 	for {
 		attempt++
 		var err error
