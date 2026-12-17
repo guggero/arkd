@@ -1,6 +1,7 @@
 package clientlib
 
 import (
+	"context"
 	"time"
 
 	arklib "github.com/arkade-os/arkd/pkg/ark-lib"
@@ -16,38 +17,42 @@ type Explorer interface {
 	Start()
 
 	// GetTxHex retrieves the raw transaction hex for a given transaction ID.
-	GetTxHex(txid string) (string, error)
+	GetTxHex(ctx context.Context, txid string) (string, error)
 
 	// Broadcast broadcasts one or more raw transactions to the network.
 	// Returns the transaction ID of the first transaction on success.
+	// It takes no context: a broadcast cut short may still have been accepted, and callers read an
+	// error as a transaction that did not go out.
 	Broadcast(txs ...string) (string, error)
 
 	// GetBlockHeight returns the current block height.
-	GetBlockHeight() (int64, error)
+	GetBlockHeight(ctx context.Context) (int64, error)
 
 	// GetTxs retrieves all transactions associated with a given address.
-	GetTxs(addr string) ([]Tx, error)
+	GetTxs(ctx context.Context, addr string) ([]Tx, error)
 
 	// GetTxOutspends returns the spent status of all outputs for a given transaction.
-	GetTxOutspends(tx string) ([]SpentStatus, error)
+	GetTxOutspends(ctx context.Context, tx string) ([]SpentStatus, error)
 
 	// GetUtxos retrieves all unspent transaction outputs (UTXOs) for the given addresses.
-	GetUtxos(addresses []string) ([]ExplorerUtxo, error)
+	GetUtxos(ctx context.Context, addresses []string) ([]ExplorerUtxo, error)
 
 	// GetRedeemedVtxosBalance calculates the redeemed virtual UTXO balance for an address
 	// considering the unilateral exit delay.
 	GetRedeemedVtxosBalance(
-		addr string, unilateralExitDelay arklib.RelativeLocktime,
+		ctx context.Context, addr string, unilateralExitDelay arklib.RelativeLocktime,
 	) (uint64, map[int64]uint64, error)
 
 	// GetTxBlockTime returns whether a transaction is confirmed and its block time.
-	GetTxBlockTime(txid string) (confirmed bool, blocktime int64, err error)
+	GetTxBlockTime(
+		ctx context.Context, txid string,
+	) (confirmed bool, blocktime int64, err error)
 
 	// BaseUrl returns the base URL of the explorer service.
 	BaseUrl() string
 
 	// GetFeeRate retrieves the current recommended fee rate in sat/vB.
-	GetFeeRate() (float64, error)
+	GetFeeRate(ctx context.Context) (float64, error)
 
 	// GetConnectionCount returns the number of active WebSocket connections.
 	GetConnectionCount() int

@@ -99,7 +99,7 @@ func TestCosignOnchainTx(t *testing.T) {
 		require.ErrorContains(t, err, "already spent")
 
 		require.Eventually(t, func() bool {
-			found, err := testExplorer.GetUtxos([]string{destAddr})
+			found, err := testExplorer.GetUtxos(t.Context(), []string{destAddr})
 			require.NoError(t, err)
 
 			return len(found) > 0
@@ -203,7 +203,7 @@ func TestCosignOnchainTx(t *testing.T) {
 		require.NotEmpty(t, cosignTxid)
 
 		require.Eventually(t, func() bool {
-			found, err := testExplorer.GetUtxos([]string{bobBoardingAddr.Address})
+			found, err := testExplorer.GetUtxos(t.Context(), []string{bobBoardingAddr.Address})
 			require.NoError(t, err)
 			return len(found) > 0
 		}, 10*time.Second, 100*time.Millisecond)
@@ -307,7 +307,7 @@ func TestCosignOnchainTx(t *testing.T) {
 		require.NotEmpty(t, resp.GetTxid())
 
 		require.Eventually(t, func() bool {
-			found, err := testExplorer.GetUtxos([]string{destAddr})
+			found, err := testExplorer.GetUtxos(t.Context(), []string{destAddr})
 			require.NoError(t, err)
 			return len(found) > 0
 		}, 10*time.Second, 100*time.Millisecond)

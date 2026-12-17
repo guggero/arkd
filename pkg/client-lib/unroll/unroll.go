@@ -89,7 +89,7 @@ func Unroll(ctx context.Context, args UnrollArgs) ([]UnrollRes, error) {
 	isWaitingForConfirmation := false
 
 	for _, branch := range branches {
-		nextTx, err := branch.NextRedeemTx()
+		nextTx, err := branch.NextRedeemTx(ctx)
 		if err != nil {
 			if err, ok := err.(ErrPendingConfirmation); ok {
 				// the branch tx is in the mempool, we must wait for confirmation
@@ -191,7 +191,10 @@ func BumpUnroll(ctx context.Context, args UnrollArgs) ([]UnrollRes, error) {
 	pendingTxids := make([]string, 0, len(branches))
 	seen := make(map[string]struct{}, len(branches))
 	for _, branch := range branches {
-		_, err := branch.NextRedeemTx()
+		_, err := branch.NextRedeemTx(ctx)
+		if isReadCutShort(err) {
+			return nil, err
+		}
 		pending, ok := err.(ErrPendingConfirmation)
 		if !ok {
 			continue
@@ -205,7 +208,7 @@ func BumpUnroll(ctx context.Context, args UnrollArgs) ([]UnrollRes, error) {
 
 	res := make([]UnrollRes, 0, len(pendingTxids))
 	for _, txid := range pendingTxids {
-		parent, err := args.Explorer.GetTxHex(txid)
+		parent, err := args.Explorer.GetTxHex(ctx, txid)
 		if err != nil {
 			return res, fmt.Errorf("fetch pending tx %s: %w", txid, err)
 		}
@@ -264,7 +267,7 @@ func bumpAnchorTx(
 	childVSize := weightEstimator.Weight().ToVB()
 
 	packageSize := childVSize + computeVSize(parent)
-	feeRate, err := args.Explorer.GetFeeRate()
+	feeRate, err := args.Explorer.GetFeeRate(ctx)
 	if err != nil {
 		return "", "", err
 	}
@@ -285,7 +288,7 @@ func bumpAnchorTx(
 	selectedAmount := uint64(0)
 	amountToSelect := int64(fees) - txutils.ANCHOR_VALUE
 
-	utxos, err := args.Explorer.GetUtxos([]string{addr})
+	utxos, err := args.Explorer.GetUtxos(ctx, []string{addr})
 	if err != nil {
 		return "", "", err
 	}

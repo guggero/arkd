@@ -2,6 +2,7 @@ package explorer_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -30,7 +31,7 @@ func TestGetTxHex(t *testing.T) {
 
 		svc := makeExplorer(t, ts.URL)
 
-		got, err := svc.GetTxHex(txid)
+		got, err := svc.GetTxHex(t.Context(), txid)
 		require.NoError(t, err)
 		require.Equal(t, "deadbeef", got)
 	})
@@ -43,7 +44,7 @@ func TestGetTxHex(t *testing.T) {
 
 		svc := makeExplorer(t, ts.URL)
 
-		_, err := svc.GetTxHex(txid)
+		_, err := svc.GetTxHex(t.Context(), txid)
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "failed to get tx hex")
 	})
@@ -63,7 +64,7 @@ func TestGetTxBlockTime(t *testing.T) {
 
 		svc := makeExplorer(t, ts.URL)
 
-		confirmed, blocktime, err := svc.GetTxBlockTime(txid)
+		confirmed, blocktime, err := svc.GetTxBlockTime(t.Context(), txid)
 		require.NoError(t, err)
 		require.True(t, confirmed)
 		require.Equal(t, int64(1700000000), blocktime)
@@ -78,7 +79,7 @@ func TestGetTxBlockTime(t *testing.T) {
 
 			svc := makeExplorer(t, ts.URL)
 
-			_, _, err := svc.GetTxBlockTime(txid)
+			_, _, err := svc.GetTxBlockTime(t.Context(), txid)
 			require.Error(t, err)
 		})
 
@@ -90,7 +91,7 @@ func TestGetTxBlockTime(t *testing.T) {
 
 			svc := makeExplorer(t, ts.URL)
 
-			confirmed, blocktime, err := svc.GetTxBlockTime(txid)
+			confirmed, blocktime, err := svc.GetTxBlockTime(t.Context(), txid)
 			require.NoError(t, err)
 			require.False(t, confirmed)
 			require.Equal(t, int64(-1), blocktime)
@@ -102,7 +103,7 @@ func TestGetTxBlockTime(t *testing.T) {
 
 			svc := makeExplorer(t, ts.URL)
 
-			_, _, err := svc.GetTxBlockTime(txid)
+			_, _, err := svc.GetTxBlockTime(t.Context(), txid)
 			require.Error(t, err)
 		})
 	})
@@ -125,7 +126,7 @@ func TestGetTxOutspends(t *testing.T) {
 
 		svc := makeExplorer(t, ts.URL)
 
-		result, err := svc.GetTxOutspends(txid)
+		result, err := svc.GetTxOutspends(t.Context(), txid)
 		require.NoError(t, err)
 		require.Len(t, result, 2)
 		require.True(t, result[0].Spent)
@@ -146,7 +147,7 @@ func TestGetTxOutspends(t *testing.T) {
 
 			svc := makeExplorer(t, ts.URL)
 
-			_, err := svc.GetTxOutspends(txid)
+			_, err := svc.GetTxOutspends(t.Context(), txid)
 			require.Error(t, err)
 		})
 
@@ -158,7 +159,7 @@ func TestGetTxOutspends(t *testing.T) {
 
 			svc := makeExplorer(t, ts.URL)
 
-			_, err := svc.GetTxOutspends(txid)
+			_, err := svc.GetTxOutspends(t.Context(), txid)
 			require.Error(t, err)
 		})
 	})
@@ -185,7 +186,7 @@ func TestGetTxs(t *testing.T) {
 
 		svc := makeExplorer(t, ts.URL)
 
-		txs, err := svc.GetTxs(addr)
+		txs, err := svc.GetTxs(t.Context(), addr)
 		require.NoError(t, err)
 		require.Len(t, txs, 1)
 		require.Equal(
@@ -204,7 +205,7 @@ func TestGetTxs(t *testing.T) {
 
 			svc := makeExplorer(t, ts.URL)
 
-			_, err := svc.GetTxs(addr)
+			_, err := svc.GetTxs(t.Context(), addr)
 			require.Error(t, err)
 		})
 
@@ -216,7 +217,7 @@ func TestGetTxs(t *testing.T) {
 
 			svc := makeExplorer(t, ts.URL)
 
-			_, err := svc.GetTxs(addr)
+			_, err := svc.GetTxs(t.Context(), addr)
 			require.Error(t, err)
 		})
 	})
@@ -243,7 +244,7 @@ func TestGetUtxos(t *testing.T) {
 
 		svc := makeExplorer(t, ts.URL)
 
-		utxos, err := svc.GetUtxos([]string{addr})
+		utxos, err := svc.GetUtxos(t.Context(), []string{addr})
 		require.NoError(t, err)
 		require.Len(t, utxos, 1)
 		require.Equal(
@@ -259,7 +260,7 @@ func TestGetUtxos(t *testing.T) {
 
 			svc := makeExplorer(t, ts.URL)
 
-			resp, err := svc.GetUtxos(nil)
+			resp, err := svc.GetUtxos(t.Context(), nil)
 			require.Error(t, err)
 			require.Contains(t, err.Error(), "missing addresses")
 			require.Nil(t, resp)
@@ -269,7 +270,7 @@ func TestGetUtxos(t *testing.T) {
 
 			svc := makeExplorer(t, ts.URL)
 
-			_, err := svc.GetUtxos([]string{"not-a-valid-bitcoin-address"})
+			_, err := svc.GetUtxos(t.Context(), []string{"not-a-valid-bitcoin-address"})
 			require.Error(t, err)
 			require.Contains(t, err.Error(), "invalid address")
 		})
@@ -282,7 +283,7 @@ func TestGetUtxos(t *testing.T) {
 
 			svc := makeExplorer(t, ts.URL)
 
-			_, err := svc.GetUtxos([]string{addr})
+			_, err := svc.GetUtxos(t.Context(), []string{addr})
 			require.Error(t, err)
 		})
 
@@ -294,7 +295,7 @@ func TestGetUtxos(t *testing.T) {
 
 			svc := makeExplorer(t, ts.URL)
 
-			_, err := svc.GetUtxos([]string{addr})
+			_, err := svc.GetUtxos(t.Context(), []string{addr})
 			require.Error(t, err)
 		})
 	})
@@ -307,7 +308,7 @@ func TestGetBlockHeight(t *testing.T) {
 
 		svc := makeExplorer(t, ts.URL)
 
-		height, err := svc.GetBlockHeight()
+		height, err := svc.GetBlockHeight(t.Context())
 		require.NoError(t, err)
 		require.Equal(t, int64(850000), height)
 	})
@@ -321,7 +322,7 @@ func TestGetBlockHeight(t *testing.T) {
 
 			svc := makeExplorer(t, ts.URL)
 
-			height, err := svc.GetBlockHeight()
+			height, err := svc.GetBlockHeight(t.Context())
 			require.Error(t, err)
 			require.Contains(t, err.Error(), "503")
 			require.Equal(t, int64(-1), height)
@@ -333,7 +334,7 @@ func TestGetBlockHeight(t *testing.T) {
 
 			svc := makeExplorer(t, ts.URL)
 
-			height, err := svc.GetBlockHeight()
+			height, err := svc.GetBlockHeight(t.Context())
 			require.Error(t, err)
 			require.Equal(t, int64(-1), height)
 		})
@@ -352,7 +353,7 @@ func TestGetFeeRate(t *testing.T) {
 
 			svc := makeExplorer(t, ts.URL)
 
-			fee, err := svc.GetFeeRate()
+			fee, err := svc.GetFeeRate(t.Context())
 			require.NoError(t, err)
 			require.Equal(t, 5.5, fee)
 		})
@@ -365,7 +366,7 @@ func TestGetFeeRate(t *testing.T) {
 
 			svc := makeExplorer(t, ts.URL)
 
-			fee, err := svc.GetFeeRate()
+			fee, err := svc.GetFeeRate(t.Context())
 			require.NoError(t, err)
 			require.Equal(t, 5.5, fee)
 		})
@@ -378,7 +379,7 @@ func TestGetFeeRate(t *testing.T) {
 
 			svc := makeExplorer(t, ts.URL)
 
-			fee, err := svc.GetFeeRate()
+			fee, err := svc.GetFeeRate(t.Context())
 			require.NoError(t, err)
 			require.Equal(t, float64(1), fee)
 		})
@@ -394,7 +395,7 @@ func TestGetFeeRate(t *testing.T) {
 
 			svc := makeExplorer(t, ts.URL)
 
-			_, err := svc.GetFeeRate()
+			_, err := svc.GetFeeRate(t.Context())
 			require.Error(t, err)
 			require.Contains(t, err.Error(), "503")
 			require.Contains(t, err.Error(), "electrs")
@@ -409,7 +410,7 @@ func TestGetFeeRate(t *testing.T) {
 
 			svc := makeExplorer(t, ts.URL)
 
-			_, err := svc.GetFeeRate()
+			_, err := svc.GetFeeRate(t.Context())
 			require.Error(t, err)
 		})
 
@@ -421,7 +422,7 @@ func TestGetFeeRate(t *testing.T) {
 
 			svc := makeExplorer(t, ts.URL)
 
-			_, err := svc.GetFeeRate()
+			_, err := svc.GetFeeRate(t.Context())
 			require.Error(t, err)
 		})
 
@@ -433,7 +434,7 @@ func TestGetFeeRate(t *testing.T) {
 
 			svc := makeExplorer(t, ts.URL)
 
-			_, err := svc.GetFeeRate()
+			_, err := svc.GetFeeRate(t.Context())
 			require.Error(t, err)
 			require.Contains(t, err.Error(), "out of range")
 		})
@@ -446,7 +447,7 @@ func TestGetFeeRate(t *testing.T) {
 
 			svc := makeExplorer(t, ts.URL)
 
-			_, err := svc.GetFeeRate()
+			_, err := svc.GetFeeRate(t.Context())
 			require.Error(t, err)
 			require.Contains(t, err.Error(), "out of range")
 		})
@@ -459,7 +460,7 @@ func TestGetFeeRate(t *testing.T) {
 
 			svc := makeExplorer(t, ts.URL)
 
-			_, err := svc.GetFeeRate()
+			_, err := svc.GetFeeRate(t.Context())
 			require.Error(t, err)
 			require.Contains(t, err.Error(), "out of range")
 		})
@@ -491,7 +492,7 @@ func TestGetRedeemedVtxosBalance(t *testing.T) {
 			svc := makeExplorer(t, ts.URL)
 
 			delay := arklib.RelativeLocktime{Type: arklib.LocktimeTypeBlock, Value: 1}
-			spendable, locked, err := svc.GetRedeemedVtxosBalance(addr, delay)
+			spendable, locked, err := svc.GetRedeemedVtxosBalance(t.Context(), addr, delay)
 			require.NoError(t, err)
 			require.Equal(t, int(5000), int(spendable))
 			require.Empty(t, locked)
@@ -518,7 +519,7 @@ func TestGetRedeemedVtxosBalance(t *testing.T) {
 			svc := makeExplorer(t, ts.URL)
 
 			delay := arklib.RelativeLocktime{Type: arklib.LocktimeTypeBlock, Value: 144}
-			spendable, locked, err := svc.GetRedeemedVtxosBalance(addr, delay)
+			spendable, locked, err := svc.GetRedeemedVtxosBalance(t.Context(), addr, delay)
 			require.NoError(t, err)
 			require.Equal(t, int(0), int(spendable))
 			require.NotEmpty(t, locked)
@@ -540,7 +541,7 @@ func TestGetRedeemedVtxosBalance(t *testing.T) {
 			svc := makeExplorer(t, ts.URL)
 
 			delay := arklib.RelativeLocktime{Type: arklib.LocktimeTypeBlock, Value: 1}
-			_, _, err := svc.GetRedeemedVtxosBalance(addr, delay)
+			_, _, err := svc.GetRedeemedVtxosBalance(t.Context(), addr, delay)
 			require.Error(t, err)
 		})
 
@@ -550,7 +551,7 @@ func TestGetRedeemedVtxosBalance(t *testing.T) {
 			svc := makeExplorer(t, ts.URL)
 
 			delay := arklib.RelativeLocktime{Type: arklib.LocktimeTypeBlock, Value: 1}
-			_, _, err := svc.GetRedeemedVtxosBalance("not-an-address", delay)
+			_, _, err := svc.GetRedeemedVtxosBalance(t.Context(), "not-an-address", delay)
 			require.Error(t, err)
 		})
 	})
@@ -1481,6 +1482,77 @@ func keepAliveWS(_ int, conn *websocket.Conn) {
 		if _, _, err := conn.ReadMessage(); err != nil {
 			return
 		}
+	}
+}
+
+// TestReadsStopWithContext pins that an explorer that never answers holds a read only as long as the
+// caller's context.
+func TestReadsStopWithContext(t *testing.T) {
+	const (
+		txid = "0000000000000000000000000000000000000000000000000000000000000001"
+		addr = "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4"
+	)
+	delay := arklib.RelativeLocktime{Type: arklib.LocktimeTypeSecond, Value: 512}
+
+	reads := map[string]func(context.Context, clientlib.Explorer) error{
+		"GetTxHex": func(ctx context.Context, svc clientlib.Explorer) error {
+			_, err := svc.GetTxHex(ctx, txid)
+			return err
+		},
+		"GetBlockHeight": func(ctx context.Context, svc clientlib.Explorer) error {
+			_, err := svc.GetBlockHeight(ctx)
+			return err
+		},
+		"GetTxs": func(ctx context.Context, svc clientlib.Explorer) error {
+			_, err := svc.GetTxs(ctx, addr)
+			return err
+		},
+		"GetTxOutspends": func(ctx context.Context, svc clientlib.Explorer) error {
+			_, err := svc.GetTxOutspends(ctx, txid)
+			return err
+		},
+		"GetUtxos": func(ctx context.Context, svc clientlib.Explorer) error {
+			_, err := svc.GetUtxos(ctx, []string{addr})
+			return err
+		},
+		"GetRedeemedVtxosBalance": func(ctx context.Context, svc clientlib.Explorer) error {
+			_, _, err := svc.GetRedeemedVtxosBalance(ctx, addr, delay)
+			return err
+		},
+		"GetTxBlockTime": func(ctx context.Context, svc clientlib.Explorer) error {
+			_, _, err := svc.GetTxBlockTime(ctx, txid)
+			return err
+		},
+		"GetFeeRate": func(ctx context.Context, svc clientlib.Explorer) error {
+			_, err := svc.GetFeeRate(ctx)
+			return err
+		},
+	}
+
+	for name, read := range reads {
+		t.Run(name, func(t *testing.T) {
+			requestEnded := make(chan struct{})
+			ts := httptest.NewServer(http.HandlerFunc(
+				func(_ http.ResponseWriter, r *http.Request) {
+					<-r.Context().Done()
+					close(requestEnded)
+				},
+			))
+			t.Cleanup(ts.Close)
+
+			ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+			defer cancel()
+
+			err := read(ctx, makeExplorer(t, ts.URL))
+			require.ErrorIs(t, err, context.DeadlineExceeded)
+
+			// The connection is released too, not only the caller.
+			select {
+			case <-requestEnded:
+			case <-time.After(5 * time.Second):
+				require.Fail(t, "the request outlived the context")
+			}
+		})
 	}
 }
 

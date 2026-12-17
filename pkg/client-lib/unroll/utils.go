@@ -3,6 +3,7 @@ package unroll
 import (
 	"context"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"time"
 
@@ -15,6 +16,12 @@ import (
 	"github.com/btcsuite/btcd/wire/v2"
 	"github.com/lightningnetwork/lnd/lntypes"
 )
+
+// isReadCutShort tells an explorer read that was stopped from one that was answered. A stopped read
+// says nothing about the tx, which may well be onchain.
+func isReadCutShort(err error) bool {
+	return errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled)
+}
 
 func computeVSize(tx *wire.MsgTx) lntypes.VByte {
 	baseSize := tx.SerializeSizeStripped()
@@ -132,7 +139,7 @@ func getMatureUtxos(
 	script, _ := toOutputScript(arkAddr.Address, network)
 	addrTapscripts[hex.EncodeToString(script)] = arkAddr.Tapscripts
 
-	fetchedUtxos, err := explorer.GetUtxos([]string{arkAddr.Address})
+	fetchedUtxos, err := explorer.GetUtxos(ctx, []string{arkAddr.Address})
 	if err != nil {
 		return nil, err
 	}
