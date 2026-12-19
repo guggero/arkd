@@ -3,6 +3,7 @@ package unroll
 import (
 	"context"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"time"
 
@@ -15,6 +16,10 @@ import (
 	"github.com/btcsuite/btcd/wire/v2"
 	"github.com/lightningnetwork/lnd/lntypes"
 )
+
+// ErrTxStatusUnknown is wrapped when the explorer did not say whether a branch tx is onchain: a read
+// that failed or was stopped, or an answer other than "not found". The tx may well be onchain.
+var ErrTxStatusUnknown = errors.New("explorer did not say whether the tx is onchain")
 
 func computeVSize(tx *wire.MsgTx) lntypes.VByte {
 	baseSize := tx.SerializeSizeStripped()
@@ -132,7 +137,7 @@ func getMatureUtxos(
 	script, _ := toOutputScript(arkAddr.Address, network)
 	addrTapscripts[hex.EncodeToString(script)] = arkAddr.Tapscripts
 
-	fetchedUtxos, err := explorer.GetUtxos([]string{arkAddr.Address})
+	fetchedUtxos, err := explorer.GetUtxos(ctx, []string{arkAddr.Address})
 	if err != nil {
 		return nil, err
 	}

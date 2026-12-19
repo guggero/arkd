@@ -94,7 +94,7 @@ func CompleteUnroll(ctx context.Context, args CompleteUnrollArgs) (string, error
 	}
 
 	vbytes := computeVSize(updater.Upsbt.UnsignedTx)
-	feeRate, err := args.Explorer.GetFeeRate()
+	feeRate, err := args.Explorer.GetFeeRate(ctx)
 	if err != nil {
 		return "", err
 	}

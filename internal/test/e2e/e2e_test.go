@@ -339,7 +339,7 @@ func TestBatchSession(t *testing.T) {
 
 		faucetOnchainAndWait(t, boardingAddr.Address, 0.00021)
 
-		boardingUtxos, err := testExplorer.GetUtxos([]string{boardingAddr.Address})
+		boardingUtxos, err := testExplorer.GetUtxos(t.Context(), []string{boardingAddr.Address})
 		require.NoError(t, err)
 		require.Len(t, boardingUtxos, 1)
 
@@ -4117,7 +4117,7 @@ func TestReactToFraud(t *testing.T) {
 			// The tree we want to unroll contains only one tx, therefore there's only one tx to broadcast.
 			// Ideally, there should be a (long) branch of txs to be broadcasted and a loop should be used
 			// to publish them from the root of the tree down to the leaf.
-			leafTx, err := branch.NextRedeemTx()
+			leafTx, err := branch.NextRedeemTx(t.Context())
 			require.NoError(t, err)
 			require.NotEmpty(t, leafTx)
 
@@ -4133,7 +4133,7 @@ func TestReactToFraud(t *testing.T) {
 			waitForOutspend(t, explorer, vtxo.Txid, vtxo.VOut)
 
 			// Ensure the unrolled vtxo is spent onchain by the forfeit tx.
-			spentStatus, err := explorer.GetTxOutspends(vtxo.Txid)
+			spentStatus, err := explorer.GetTxOutspends(t.Context(), vtxo.Txid)
 			require.NoError(t, err)
 			require.NotEmpty(t, spentStatus)
 			require.True(t, spentStatus[vtxo.VOut].Spent)
@@ -4194,7 +4194,7 @@ func TestReactToFraud(t *testing.T) {
 			// broadcasts the forfeit once the unroll is mined.
 			branch, err := unroll.NewRedeemBranch(ctx, testExplorer, client.Indexer(), vtxo)
 			require.NoError(t, err)
-			leafTx, err := branch.NextRedeemTx()
+			leafTx, err := branch.NextRedeemTx(t.Context())
 			require.NoError(t, err)
 			require.NotEmpty(t, leafTx)
 			bumpAndBroadcastTx(t, leafTx, testExplorer)
@@ -4206,7 +4206,7 @@ func TestReactToFraud(t *testing.T) {
 			require.NoError(t, generateBlocks(1))
 
 			waitForOutspend(t, testExplorer, vtxo.Txid, vtxo.VOut)
-			spentStatus, err := testExplorer.GetTxOutspends(vtxo.Txid)
+			spentStatus, err := testExplorer.GetTxOutspends(t.Context(), vtxo.Txid)
 			require.NoError(t, err)
 			require.Greater(t, len(spentStatus), int(vtxo.VOut))
 			require.True(t, spentStatus[vtxo.VOut].Spent)
@@ -4280,7 +4280,7 @@ func TestReactToFraud(t *testing.T) {
 			// The tree we want to unroll contains only one tx, therefore there's only one tx to broadcast.
 			// Ideally, there should be a (long) branch of txs to be broadcasted and a loop should be used
 			// to publish them from the root of the tree down to the leaf.
-			leafTx, err := branch.NextRedeemTx()
+			leafTx, err := branch.NextRedeemTx(t.Context())
 			require.NoError(t, err)
 			require.NotEmpty(t, leafTx)
 
@@ -4295,7 +4295,7 @@ func TestReactToFraud(t *testing.T) {
 
 			waitForOutspend(t, explorer, vtxo.Txid, vtxo.VOut)
 
-			spentStatus, err := explorer.GetTxOutspends(vtxo.Txid)
+			spentStatus, err := explorer.GetTxOutspends(t.Context(), vtxo.Txid)
 			require.NoError(t, err)
 			require.NotEmpty(t, spentStatus)
 			require.True(t, spentStatus[vtxo.VOut].Spent)
@@ -4372,7 +4372,7 @@ func TestReactToFraud(t *testing.T) {
 				// Unroll the forfeited vtxo.
 				branch, err := unroll.NewRedeemBranch(ctx, testExplorer, alice.Indexer(), vtxo)
 				require.NoError(t, err)
-				leafTx, err := branch.NextRedeemTx()
+				leafTx, err := branch.NextRedeemTx(t.Context())
 				require.NoError(t, err)
 				var leaf wire.MsgTx
 				require.NoError(t, leaf.Deserialize(hex.NewDecoder(strings.NewReader(leafTx))))
@@ -4505,7 +4505,7 @@ func TestReactToFraud(t *testing.T) {
 			branch, err := unroll.NewRedeemBranch(ctx, explorer, indexerClient, vtxo)
 			require.NoError(t, err)
 
-			for parentTx, err := branch.NextRedeemTx(); err == nil; parentTx, err = branch.NextRedeemTx() {
+			for parentTx, err := branch.NextRedeemTx(t.Context()); err == nil; parentTx, err = branch.NextRedeemTx(t.Context()) {
 				bumpAndBroadcastTx(t, parentTx, explorer)
 			}
 
@@ -4648,7 +4648,7 @@ func TestReactToFraud(t *testing.T) {
 				require.NoError(t, generateBlocks(1))
 
 				waitForOutspend(t, testExplorer, vtxo.Txid, vtxo.VOut)
-				spent, err := testExplorer.GetTxOutspends(vtxo.Txid)
+				spent, err := testExplorer.GetTxOutspends(t.Context(), vtxo.Txid)
 				require.NoError(t, err)
 				require.Greater(t, len(spent), int(vtxo.VOut))
 				require.Equal(t, checkpointTxid, spent[vtxo.VOut].SpentBy,
@@ -4897,7 +4897,7 @@ func TestReactToFraud(t *testing.T) {
 			branch, err := unroll.NewRedeemBranch(ctx, explorer, indexerClient, initialTreeVtxo)
 			require.NoError(t, err)
 
-			for parentTx, err := branch.NextRedeemTx(); err == nil; parentTx, err = branch.NextRedeemTx() {
+			for parentTx, err := branch.NextRedeemTx(t.Context()); err == nil; parentTx, err = branch.NextRedeemTx(t.Context()) {
 				bumpAndBroadcastTx(t, parentTx, explorer)
 			}
 
@@ -5131,7 +5131,7 @@ func TestSweep(t *testing.T) {
 		branch, err := unroll.NewRedeemBranch(ctx, explorer, alice.Indexer(), boardedVtxo)
 		require.NoError(t, err)
 
-		for parentTx, err := branch.NextRedeemTx(); err == nil; parentTx, err = branch.NextRedeemTx() {
+		for parentTx, err := branch.NextRedeemTx(t.Context()); err == nil; parentTx, err = branch.NextRedeemTx(t.Context()) {
 			bumpAndBroadcastTx(t, parentTx, explorer)
 		}
 
@@ -5672,7 +5672,7 @@ func TestSweep(t *testing.T) {
 		// Alice broadcasts the root of the vtxo tree tx.
 		branch, err := unroll.NewRedeemBranch(ctx, testExplorer, alice.Indexer(), aliceVtxo)
 		require.NoError(t, err)
-		rootTx, err := branch.NextRedeemTx()
+		rootTx, err := branch.NextRedeemTx(t.Context())
 		require.NoError(t, err)
 		var root wire.MsgTx
 		require.NoError(t, root.Deserialize(hex.NewDecoder(strings.NewReader(rootTx))))
@@ -5709,7 +5709,7 @@ func TestSweep(t *testing.T) {
 		waitForTxConfirmed(t, root.TxHash().String())
 
 		// Alice completes the unroll by broadcasting her leaf tx.
-		aliceLeafTx, err := branch.NextRedeemTx()
+		aliceLeafTx, err := branch.NextRedeemTx(t.Context())
 		require.NoError(t, err)
 		bumpAndBroadcastTx(t, aliceLeafTx, testExplorer)
 
@@ -7534,7 +7534,7 @@ func TestBan(t *testing.T) {
 			mempoolexplorer.WithPollInterval(time.Second),
 		)
 		require.NoError(t, err)
-		boardingUtxos, err := explorer.GetUtxos([]string{boardingAddr.Address})
+		boardingUtxos, err := explorer.GetUtxos(t.Context(), []string{boardingAddr.Address})
 		require.NoError(t, err)
 		require.NotEmpty(t, boardingUtxos)
 
@@ -9757,7 +9757,7 @@ func TestEagerForfeitSurvivesWalletRotation(t *testing.T) {
 	// fraud: unroll the already-forfeited vtxo onchain
 	branch, err := unroll.NewRedeemBranch(ctx, explorer, indexerClient, vtxo)
 	require.NoError(t, err)
-	leafTx, err := branch.NextRedeemTx()
+	leafTx, err := branch.NextRedeemTx(t.Context())
 	require.NoError(t, err)
 	require.NotEmpty(t, leafTx)
 
@@ -9765,7 +9765,7 @@ func TestEagerForfeitSurvivesWalletRotation(t *testing.T) {
 	time.Sleep(5 * time.Second)
 
 	// the vtxo is now unrolled and unspent in the mempool
-	spentStatus, err := explorer.GetTxOutspends(vtxo.Txid)
+	spentStatus, err := explorer.GetTxOutspends(t.Context(), vtxo.Txid)
 	require.NoError(t, err)
 	require.GreaterOrEqual(t, len(spentStatus), int(vtxo.VOut))
 	require.False(t, spentStatus[vtxo.VOut].Spent)
@@ -9777,7 +9777,7 @@ func TestEagerForfeitSurvivesWalletRotation(t *testing.T) {
 
 	// the pre-signed forfeit survives the rotation: the server broadcast it and
 	// claimed the unrolled vtxo. Fraud is punished.
-	spentStatus, err = explorer.GetTxOutspends(vtxo.Txid)
+	spentStatus, err = explorer.GetTxOutspends(t.Context(), vtxo.Txid)
 	require.NoError(t, err)
 	require.NotEmpty(t, spentStatus)
 	require.True(t, spentStatus[vtxo.VOut].Spent,

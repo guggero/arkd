@@ -332,7 +332,7 @@ func waitForOnchainUtxos(
 
 	var utxos []clientlib.ExplorerUtxo
 	waitUntil(t, chainWait, fmt.Sprintf("%d %s at %s", n, what, addr), func(ctx context.Context) error {
-		found, err := testExplorer.GetUtxos([]string{addr})
+		found, err := testExplorer.GetUtxos(t.Context(), []string{addr})
 		if err != nil {
 			return err
 		}
@@ -359,7 +359,7 @@ func waitForOnchainUtxos(
 func faucetOnchainAndWait(t *testing.T, addr string, amount float64) {
 	t.Helper()
 
-	before, err := testExplorer.GetUtxos([]string{addr})
+	before, err := testExplorer.GetUtxos(t.Context(), []string{addr})
 	require.NoError(t, err)
 
 	faucetOnchain(t, addr, amount)
@@ -371,7 +371,7 @@ func faucetOnchainAndWait(t *testing.T, addr string, amount float64) {
 func sendOnchainAndWait(t *testing.T, addr string, amount float64) {
 	t.Helper()
 
-	before, err := testExplorer.GetUtxos([]string{addr})
+	before, err := testExplorer.GetUtxos(t.Context(), []string{addr})
 	require.NoError(t, err)
 
 	sendOnchain(t, addr, amount)
@@ -596,7 +596,7 @@ func waitForOutspendsIndexed(
 
 	var spentStatus []clientlib.SpentStatus
 	waitUntil(t, chainWait, fmt.Sprintf("the explorer to index %s", txid), func(ctx context.Context) error {
-		found, err := explorer.GetTxOutspends(txid)
+		found, err := explorer.GetTxOutspends(t.Context(), txid)
 		if err != nil {
 			return err
 		}
@@ -614,7 +614,7 @@ func waitForOutspend(t *testing.T, explorer clientlib.Explorer, txid string, vou
 	t.Helper()
 
 	waitUntil(t, serverWait, fmt.Sprintf("%s:%d to be spent", txid, vout), func(ctx context.Context) error {
-		spentStatus, err := explorer.GetTxOutspends(txid)
+		spentStatus, err := explorer.GetTxOutspends(t.Context(), txid)
 		if err != nil {
 			return err
 		}
@@ -632,7 +632,7 @@ func waitForOutspend(t *testing.T, explorer clientlib.Explorer, txid string, vou
 func waitForTxConfirmed(t *testing.T, txid string) {
 	t.Helper()
 	waitUntil(t, chainWait, fmt.Sprintf("tx %s to confirm", txid), func(context.Context) error {
-		confirmed, _, err := testExplorer.GetTxBlockTime(txid)
+		confirmed, _, err := testExplorer.GetTxBlockTime(t.Context(), txid)
 		if err != nil {
 			return err
 		}
@@ -774,7 +774,7 @@ func bumpAndBroadcastTx(t *testing.T, tx string, explorer clientlib.Explorer) {
 	txid := transaction.TxHash().String()
 	waitUntil(t, chainWait, fmt.Sprintf("explorer to confirm tx %s", txid),
 		func(context.Context) error {
-			confirmed, _, err := explorer.GetTxBlockTime(txid)
+			confirmed, _, err := explorer.GetTxBlockTime(t.Context(), txid)
 			if err != nil {
 				return err
 			}
@@ -818,7 +818,7 @@ func bumpAnchorTx(t *testing.T, parent *wire.MsgTx, explorerSvc clientlib.Explor
 
 	var selectedCoins []clientlib.ExplorerUtxo
 	waitUntil(t, chainWait, "faucet utxo for the anchor bump", func(ctx context.Context) error {
-		found, err := explorerSvc.GetUtxos([]string{addr.EncodeAddress()})
+		found, err := explorerSvc.GetUtxos(t.Context(), []string{addr.EncodeAddress()})
 		if err != nil {
 			return err
 		}
@@ -1935,7 +1935,7 @@ func fetchTx(t *testing.T, txid string) *wire.MsgTx {
 
 	var txHex string
 	waitUntil(t, chainWait, fmt.Sprintf("the explorer to index tx %s", txid), func(ctx context.Context) error {
-		hex, err := testExplorer.GetTxHex(txid)
+		hex, err := testExplorer.GetTxHex(t.Context(), txid)
 		if err != nil {
 			return err
 		}
