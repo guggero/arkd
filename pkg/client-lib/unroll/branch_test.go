@@ -112,7 +112,9 @@ func TestBumpUnrollReadError(t *testing.T) {
 	_, err := BumpUnroll(t.Context(), args)
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 
-	args.Explorer = blockTimeStubExplorer{err: errors.New("failed to get block time: status 503: busy")}
+	args.Explorer = blockTimeStubExplorer{
+		err: errors.New("failed to get block time: status 503: busy"),
+	}
 	_, err = BumpUnroll(t.Context(), args)
 	require.ErrorIs(t, err, ErrTxStatusUnknown)
 }
