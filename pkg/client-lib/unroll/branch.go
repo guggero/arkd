@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -56,14 +57,13 @@ func (r *RedeemBranch) NextRedeemTx(ctx context.Context) (string, error) {
 
 		confirmed, _, err := r.explorer.GetTxBlockTime(ctx, tx.Txid)
 
-		if isReadCutShort(err) {
-			return "", err
-		}
-
 		// if the tx is not found, it's offchain, let's break
-		if err != nil {
+		if errors.Is(err, clientlib.ErrTxNotFound) {
 			nextTxToBroadcast = tx.Txid
 			break
+		}
+		if err != nil {
+			return "", fmt.Errorf("%w: %s: %w", ErrTxStatusUnknown, tx.Txid, err)
 		}
 
 		// if found but not confirmed, it means the tx is in the mempool
@@ -168,11 +168,11 @@ func (r *RedeemBranch) ExpiresAt(ctx context.Context) (*time.Time, error) {
 	lastKnownBlocktime := int64(0)
 	for _, node := range r.branch {
 		confirmed, _, err := r.explorer.GetTxBlockTime(ctx, node.Txid)
-		if isReadCutShort(err) {
-			return nil, err
+		if errors.Is(err, clientlib.ErrTxNotFound) {
+			break
 		}
 		if err != nil {
-			break
+			return nil, fmt.Errorf("%w: %s: %w", ErrTxStatusUnknown, node.Txid, err)
 		}
 
 		if confirmed {

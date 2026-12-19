@@ -584,8 +584,13 @@ func (e *explorerSvc) GetTxBlockTime(
 		return false, 0, err
 	}
 
+	if status == http.StatusNotFound {
+		return false, 0, fmt.Errorf(
+			"failed to get block time of %s: %w", txid, clientlib.ErrTxNotFound,
+		)
+	}
 	if status != http.StatusOK {
-		return false, 0, fmt.Errorf("failed to get block time: %s", string(body))
+		return false, 0, fmt.Errorf("failed to get block time: status %d: %s", status, string(body))
 	}
 
 	var tx struct {

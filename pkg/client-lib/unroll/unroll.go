@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"math"
 	"strings"
@@ -192,7 +193,7 @@ func BumpUnroll(ctx context.Context, args UnrollArgs) ([]UnrollRes, error) {
 	seen := make(map[string]struct{}, len(branches))
 	for _, branch := range branches {
 		_, err := branch.NextRedeemTx(ctx)
-		if isReadCutShort(err) {
+		if errors.Is(err, ErrTxStatusUnknown) {
 			return nil, err
 		}
 		pending, ok := err.(ErrPendingConfirmation)

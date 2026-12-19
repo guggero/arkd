@@ -83,6 +83,18 @@ func TestGetTxBlockTime(t *testing.T) {
 			require.Error(t, err)
 		})
 
+		t.Run("not found", func(t *testing.T) {
+			ts := newTestServer(t)
+			ts.handle(fmt.Sprintf("/tx/%s", txid), ts.textResponse(
+				http.StatusNotFound, "Transaction not found",
+			))
+
+			svc := makeExplorer(t, ts.URL)
+
+			_, _, err := svc.GetTxBlockTime(t.Context(), txid)
+			require.ErrorIs(t, err, clientlib.ErrTxNotFound)
+		})
+
 		t.Run("unconfirmed", func(t *testing.T) {
 			ts := newTestServer(t)
 			ts.handle(fmt.Sprintf("/tx/%s", txid), ts.jsonResponse(http.StatusOK, map[string]any{

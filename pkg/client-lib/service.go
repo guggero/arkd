@@ -2,6 +2,7 @@ package clientlib
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	arklib "github.com/arkade-os/arkd/pkg/ark-lib"
@@ -12,6 +13,10 @@ import (
 // It supports both HTTP REST API calls and WebSocket connections for real-time address tracking.
 // The implementation uses a connection pool architecture with multiple concurrent WebSocket connections
 // to handle high-volume address subscriptions without overwhelming individual connections.
+// ErrTxNotFound is wrapped by an Explorer read when the explorer answers that it does not know the
+// transaction. Any other read error says nothing about whether the transaction exists.
+var ErrTxNotFound = errors.New("transaction not found")
+
 type Explorer interface {
 	// Start must be used when using the explorer with tracking enabled.
 	Start()
@@ -43,7 +48,8 @@ type Explorer interface {
 		ctx context.Context, addr string, unilateralExitDelay arklib.RelativeLocktime,
 	) (uint64, map[int64]uint64, error)
 
-	// GetTxBlockTime returns whether a transaction is confirmed and its block time.
+	// GetTxBlockTime returns whether a transaction is confirmed and its block time. It wraps
+	// ErrTxNotFound when the explorer does not know the transaction.
 	GetTxBlockTime(
 		ctx context.Context, txid string,
 	) (confirmed bool, blocktime int64, err error)

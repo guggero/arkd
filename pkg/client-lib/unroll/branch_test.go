@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"testing"
 
 	clientlib "github.com/arkade-os/arkd/pkg/client-lib"
@@ -72,12 +73,31 @@ func TestNextRedeemTxReadError(t *testing.T) {
 		})
 	}
 
+	for _, readErr := range []error{
+		errors.New("failed to get block time: status 503: busy"), io.ErrUnexpectedEOF,
+	} {
+		t.Run(readErr.Error(), func(t *testing.T) {
+			branch, indexer := newBranch(readErr)
+
+			_, err := branch.NextRedeemTx(t.Context())
+			require.ErrorIs(t, err, ErrTxStatusUnknown)
+			require.ErrorIs(t, err, readErr)
+			require.Empty(t, indexer.requested)
+
+			_, err = branch.ExpiresAt(t.Context())
+			require.ErrorIs(t, err, ErrTxStatusUnknown)
+		})
+	}
+
 	t.Run("not found", func(t *testing.T) {
-		branch, indexer := newBranch(errors.New("failed to get block time: not found"))
+		branch, indexer := newBranch(fmt.Errorf("read: %w", clientlib.ErrTxNotFound))
 
 		_, err := branch.NextRedeemTx(t.Context())
 		require.Error(t, err)
 		require.Equal(t, []string{testTxid}, indexer.requested)
+
+		_, err = branch.ExpiresAt(t.Context())
+		require.NoError(t, err)
 	})
 }
 
@@ -91,4 +111,8 @@ func TestBumpUnrollReadError(t *testing.T) {
 
 	_, err := BumpUnroll(t.Context(), args)
 	require.ErrorIs(t, err, context.DeadlineExceeded)
+
+	args.Explorer = blockTimeStubExplorer{err: errors.New("failed to get block time: status 503: busy")}
+	_, err = BumpUnroll(t.Context(), args)
+	require.ErrorIs(t, err, ErrTxStatusUnknown)
 }

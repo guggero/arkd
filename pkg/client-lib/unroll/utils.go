@@ -17,11 +17,9 @@ import (
 	"github.com/lightningnetwork/lnd/lntypes"
 )
 
-// isReadCutShort tells an explorer read that was stopped from one that was answered. A stopped read
-// says nothing about the tx, which may well be onchain.
-func isReadCutShort(err error) bool {
-	return errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled)
-}
+// ErrTxStatusUnknown is wrapped when the explorer did not say whether a branch tx is onchain: a read
+// that failed or was stopped, or an answer other than "not found". The tx may well be onchain.
+var ErrTxStatusUnknown = errors.New("explorer did not say whether the tx is onchain")
 
 func computeVSize(tx *wire.MsgTx) lntypes.VByte {
 	baseSize := tx.SerializeSizeStripped()
