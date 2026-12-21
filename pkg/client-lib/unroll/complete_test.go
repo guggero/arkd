@@ -60,7 +60,7 @@ type stubExplorer struct {
 	feeRate float64
 }
 
-func (e stubExplorer) GetFeeRate() (float64, error) {
+func (e stubExplorer) GetFeeRate(context.Context) (float64, error) {
 	return e.feeRate, nil
 }
 
@@ -70,7 +70,9 @@ type bumpStubExplorer struct {
 	utxos []clientlib.ExplorerUtxo
 }
 
-func (e bumpStubExplorer) GetUtxos(_ []string) ([]clientlib.ExplorerUtxo, error) {
+func (e bumpStubExplorer) GetUtxos(
+	context.Context, []string,
+) ([]clientlib.ExplorerUtxo, error) {
 	return e.utxos, nil
 }
 

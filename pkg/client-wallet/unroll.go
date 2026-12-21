@@ -213,7 +213,7 @@ func (w *wallet) getMatureUtxos(ctx context.Context) ([]clientlib.Utxo, error) {
 	}
 
 	now := time.Now()
-	fetchedUtxos, err := w.explorer.GetUtxos([]string{addr.Address})
+	fetchedUtxos, err := w.explorer.GetUtxos(ctx, []string{addr.Address})
 	if err != nil {
 		return nil, err
 	}
@@ -278,7 +278,7 @@ func (w *wallet) sendExpiredBoardingUtxos(ctx context.Context, to string) (strin
 	}
 
 	vbytes := computeVSize(updater.Upsbt.UnsignedTx)
-	feeRate, err := w.explorer.GetFeeRate()
+	feeRate, err := w.explorer.GetFeeRate(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -434,7 +434,7 @@ type getUtxosFilter struct {
 }
 
 func (w *wallet) getUtxos(
-	_ context.Context, addr clientlib.Address, opts getUtxosFilter,
+	ctx context.Context, addr clientlib.Address, opts getUtxosFilter,
 ) ([]clientlib.Utxo, error) {
 	rawScript, err := addr.RawScript()
 	if err != nil {
@@ -460,7 +460,7 @@ func (w *wallet) getUtxos(
 		return nil, err
 	}
 
-	fetchedUtxos, err := w.explorer.GetUtxos([]string{addr.Address})
+	fetchedUtxos, err := w.explorer.GetUtxos(ctx, []string{addr.Address})
 	if err != nil {
 		return nil, err
 	}

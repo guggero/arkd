@@ -62,6 +62,8 @@ const (
 	defaultPollInterval = 10 * time.Second
 	pongInterval        = 60 * time.Second
 	pingInterval        = (pongInterval * 9) / 10
+	// requestTimeout bounds one read, also for callers whose context has no deadline.
+	requestTimeout = 30 * time.Second
 )
 
 var (
@@ -226,23 +228,23 @@ func (e *explorerSvc) GetNetwork() arklib.Network {
 	return e.net
 }
 
-func (e *explorerSvc) GetBlockHeight() (int64, error) {
+func (e *explorerSvc) GetBlockHeight(ctx context.Context) (int64, error) {
 	var blockHeight int64
-	if status, err := e.get("blocks/tip/height", &blockHeight); err != nil {
+	if status, err := e.get(ctx, "blocks/tip/height", &blockHeight); err != nil {
 		return -1, fmt.Errorf("failed to fetch tip: status %d: %w", status, err)
 	}
 	return blockHeight, nil
 }
 
-func (e *explorerSvc) GetFeeRate() (float64, error) {
+func (e *explorerSvc) GetFeeRate(ctx context.Context) (float64, error) {
 	var response map[string]float64
-	status, err := e.get("v1/fees/recommended", &response)
+	status, err := e.get(ctx, "v1/fees/recommended", &response)
 	if err != nil {
 		// If the new v1/fees/recommended endpoint is not found, we try the old /fee-estimates to
 		// keep backward compatibility in case the environment does not make use of the latest
 		// mempool backend version.
 		if status == http.StatusNotFound {
-			return e.getLegacyFeeRate()
+			return e.getLegacyFeeRate(ctx)
 		}
 		return 0, fmt.Errorf("failed to get fee rate: %w", err)
 	}
@@ -285,12 +287,12 @@ func (e *explorerSvc) GetAddressesEvents() <-chan clientlib.OnchainAddressEvent 
 	return ch
 }
 
-func (e *explorerSvc) GetTxHex(txid string) (string, error) {
+func (e *explorerSvc) GetTxHex(ctx context.Context, txid string) (string, error) {
 	if hex, ok := e.cache.get(txid); ok {
 		return hex, nil
 	}
 
-	txHex, err := e.getTxHex(txid)
+	txHex, err := e.getTxHex(ctx, txid)
 	if err != nil {
 		return "", err
 	}
@@ -333,18 +335,12 @@ func (e *explorerSvc) Broadcast(txs ...string) (string, error) {
 	return e.broadcastPackage(txs...)
 }
 
-func (e *explorerSvc) GetTxs(addr string) ([]clientlib.Tx, error) {
-	resp, err := http.Get(fmt.Sprintf("%s/address/%s/txs", e.baseUrl, addr))
+func (e *explorerSvc) GetTxs(ctx context.Context, addr string) ([]clientlib.Tx, error) {
+	status, body, err := e.read(ctx, fmt.Sprintf("%s/address/%s/txs", e.baseUrl, addr))
 	if err != nil {
 		return nil, err
 	}
-	// nolint:all
-	defer resp.Body.Close()
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, err
-	}
-	if resp.StatusCode != http.StatusOK {
+	if status != http.StatusOK {
 		return nil, fmt.Errorf("failed to get txs: %s", string(body))
 	}
 	payload := txs{}
@@ -479,19 +475,14 @@ func (e *explorerSvc) UnsubscribeForAddresses(addresses []string) error {
 	return nil
 }
 
-func (e *explorerSvc) GetTxOutspends(txid string) ([]clientlib.SpentStatus, error) {
-	resp, err := http.Get(fmt.Sprintf("%s/tx/%s/outspends", e.baseUrl, txid))
+func (e *explorerSvc) GetTxOutspends(
+	ctx context.Context, txid string,
+) ([]clientlib.SpentStatus, error) {
+	status, body, err := e.read(ctx, fmt.Sprintf("%s/tx/%s/outspends", e.baseUrl, txid))
 	if err != nil {
 		return nil, err
 	}
-
-	// nolint:all
-	defer resp.Body.Close()
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, err
-	}
-	if resp.StatusCode != http.StatusOK {
+	if status != http.StatusOK {
 		return nil, fmt.Errorf("failed to get txs: %s", string(body))
 	}
 
@@ -509,7 +500,9 @@ func (e *explorerSvc) GetTxOutspends(txid string) ([]clientlib.SpentStatus, erro
 	return spentStatuses, nil
 }
 
-func (e *explorerSvc) GetUtxos(addresses []string) ([]clientlib.ExplorerUtxo, error) {
+func (e *explorerSvc) GetUtxos(
+	ctx context.Context, addresses []string,
+) ([]clientlib.ExplorerUtxo, error) {
 	if len(addresses) <= 0 {
 		return nil, fmt.Errorf("missing addresses")
 	}
@@ -532,7 +525,7 @@ func (e *explorerSvc) GetUtxos(addresses []string) ([]clientlib.ExplorerUtxo, er
 	allUtxos := make([]clientlib.ExplorerUtxo, 0)
 	count := 0
 	for addr, script := range addrs {
-		utxos, err := e.getUtxos(addr, script)
+		utxos, err := e.getUtxos(ctx, addr, script)
 		if err != nil {
 			return nil, err
 		}
@@ -541,16 +534,20 @@ func (e *explorerSvc) GetUtxos(addresses []string) ([]clientlib.ExplorerUtxo, er
 
 		// Throttle requests to not overload the clientlib.
 		if count%20 == 0 {
-			time.Sleep(time.Second)
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(time.Second):
+			}
 		}
 	}
 	return allUtxos, nil
 }
 
 func (e *explorerSvc) GetRedeemedVtxosBalance(
-	addr string, unilateralExitDelay arklib.RelativeLocktime,
+	ctx context.Context, addr string, unilateralExitDelay arklib.RelativeLocktime,
 ) (spendableBalance uint64, lockedBalance map[int64]uint64, err error) {
-	utxos, err := e.GetUtxos([]string{addr})
+	utxos, err := e.GetUtxos(ctx, []string{addr})
 	if err != nil {
 		return
 	}
@@ -580,21 +577,20 @@ func (e *explorerSvc) GetRedeemedVtxosBalance(
 }
 
 func (e *explorerSvc) GetTxBlockTime(
-	txid string,
+	ctx context.Context, txid string,
 ) (confirmed bool, blocktime int64, err error) {
-	resp, err := http.Get(fmt.Sprintf("%s/tx/%s", e.baseUrl, txid))
-	if err != nil {
-		return false, 0, err
-	}
-	// nolint:all
-	defer resp.Body.Close()
-	body, err := io.ReadAll(resp.Body)
+	status, body, err := e.read(ctx, fmt.Sprintf("%s/tx/%s", e.baseUrl, txid))
 	if err != nil {
 		return false, 0, err
 	}
 
-	if resp.StatusCode != http.StatusOK {
-		return false, 0, fmt.Errorf("failed to get block time: %s", string(body))
+	if status == http.StatusNotFound {
+		return false, 0, fmt.Errorf(
+			"failed to get block time of %s: %w", txid, clientlib.ErrTxNotFound,
+		)
+	}
+	if status != http.StatusOK {
+		return false, 0, fmt.Errorf("failed to get block time: status %d: %s", status, string(body))
 	}
 
 	var tx struct {
@@ -771,7 +767,10 @@ func (e *explorerSvc) trackWithPolling(ctx context.Context) {
 				continue
 			}
 			for addr, data := range subscribedMap {
-				newUtxos, err := e.getUtxos(addr, data.script)
+				newUtxos, err := e.getUtxos(ctx, addr, data.script)
+				if ctx.Err() != nil {
+					return
+				}
 				if err != nil {
 					log.WithError(err).Error("explorer: failed to poll explorer")
 					go e.listeners.broadcast(clientlib.OnchainAddressEvent{
@@ -781,7 +780,7 @@ func (e *explorerSvc) trackWithPolling(ctx context.Context) {
 				}
 				hashedResp := newUtxos.hash()
 				if !bytes.Equal(data.hash, hashedResp) {
-					go e.sendAddressEventFromPolling(data.utxos, newUtxos)
+					go e.sendAddressEventFromPolling(ctx, data.utxos, newUtxos)
 					e.subscribedMu.Lock()
 					e.subscribedMap[addr] = addressData{
 						hash:   hashedResp,
@@ -796,19 +795,12 @@ func (e *explorerSvc) trackWithPolling(ctx context.Context) {
 	}
 }
 
-func (e *explorerSvc) getUtxos(addr, script string) (utxos, error) {
-	resp, err := http.Get(fmt.Sprintf("%s/address/%s/utxo", e.baseUrl, addr))
+func (e *explorerSvc) getUtxos(ctx context.Context, addr, script string) (utxos, error) {
+	status, body, err := e.read(ctx, fmt.Sprintf("%s/address/%s/utxo", e.baseUrl, addr))
 	if err != nil {
 		return nil, err
 	}
-
-	// nolint:all
-	defer resp.Body.Close()
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, err
-	}
-	if resp.StatusCode != http.StatusOK {
+	if status != http.StatusOK {
 		return nil, fmt.Errorf("failed to get utxos: %s", string(body))
 	}
 	utxos := []utxo{}
@@ -911,7 +903,9 @@ func (e *explorerSvc) sendAddressEventFromWs(payload addressNotification) {
 	})
 }
 
-func (e *explorerSvc) sendAddressEventFromPolling(oldUtxos, newUtxos []utxo) {
+func (e *explorerSvc) sendAddressEventFromPolling(
+	ctx context.Context, oldUtxos, newUtxos []utxo,
+) {
 	indexedOldUtxos := make(map[string]utxo, 0)
 	indexedNewUtxos := make(map[string]utxo, 0)
 	for _, oldUtxo := range oldUtxos {
@@ -924,7 +918,7 @@ func (e *explorerSvc) sendAddressEventFromPolling(oldUtxos, newUtxos []utxo) {
 	for _, oldUtxo := range oldUtxos {
 		if _, ok := indexedNewUtxos[fmt.Sprintf("%s:%d", oldUtxo.Txid, oldUtxo.Vout)]; !ok {
 			var spentBy string
-			spentStatus, _ := e.GetTxOutspends(oldUtxo.Txid)
+			spentStatus, _ := e.GetTxOutspends(ctx, oldUtxo.Txid)
 			if len(spentStatus) > int(oldUtxo.Vout) {
 				spentBy = spentStatus[oldUtxo.Vout].SpentBy
 			}
@@ -982,19 +976,13 @@ func (e *explorerSvc) sendAddressEventFromPolling(oldUtxos, newUtxos []utxo) {
 	}
 }
 
-func (e *explorerSvc) getTxHex(txid string) (string, error) {
-	resp, err := http.Get(fmt.Sprintf("%s/tx/%s/hex", e.baseUrl, txid))
-	if err != nil {
-		return "", err
-	}
-	// nolint:all
-	defer resp.Body.Close()
-	body, err := io.ReadAll(resp.Body)
+func (e *explorerSvc) getTxHex(ctx context.Context, txid string) (string, error) {
+	status, body, err := e.read(ctx, fmt.Sprintf("%s/tx/%s/hex", e.baseUrl, txid))
 	if err != nil {
 		return "", err
 	}
 
-	if resp.StatusCode != http.StatusOK {
+	if status != http.StatusOK {
 		return "", fmt.Errorf("failed to get tx hex: %s", string(body))
 	}
 
@@ -1059,9 +1047,9 @@ func (e *explorerSvc) broadcastPackage(txs ...string) (string, error) {
 	return string(bodyResponse), nil
 }
 
-func (e *explorerSvc) getLegacyFeeRate() (float64, error) {
+func (e *explorerSvc) getLegacyFeeRate(ctx context.Context) (float64, error) {
 	var response map[string]float64
-	if _, err := e.get("fee-estimates", &response); err != nil {
+	if _, err := e.get(ctx, "fee-estimates", &response); err != nil {
 		return 0, fmt.Errorf("failed to get legacy fee rate: %w", err)
 	}
 
@@ -1075,20 +1063,13 @@ func (e *explorerSvc) getLegacyFeeRate() (float64, error) {
 // get reads from an endpoint with the given path into the target (which
 // must be a pointer to a struct or map) and returns the HTTP status and error
 // if it fails (or http.StatusOK and nil if it succeeds).
-func (e *explorerSvc) get(path string, target any) (int, error) {
+func (e *explorerSvc) get(ctx context.Context, path string, target any) (int, error) {
 	endpoint, err := url.JoinPath(e.baseUrl, path)
 	if err != nil {
 		return 0, err
 	}
 
-	resp, err := http.Get(endpoint)
-	if err != nil {
-		return 0, err
-	}
-	// nolint:all
-	defer resp.Body.Close()
-
-	body, err := io.ReadAll(resp.Body)
+	status, body, err := e.read(ctx, endpoint)
 	if err != nil {
 		return 0, err
 	}
@@ -1098,9 +1079,9 @@ func (e *explorerSvc) get(path string, target any) (int, error) {
 	// serve this endpoint) would otherwise fail the Decode below with a
 	// misleading "invalid character ..." parse error instead of surfacing
 	// the real response — which callers can't retry on intelligently.
-	if resp.StatusCode != http.StatusOK {
-		return resp.StatusCode, fmt.Errorf(
-			"got unexpected status %d: %s", resp.StatusCode, string(body),
+	if status != http.StatusOK {
+		return status, fmt.Errorf(
+			"got unexpected status %d: %s", status, string(body),
 		)
 	}
 
@@ -1113,4 +1094,30 @@ func (e *explorerSvc) get(path string, target any) (int, error) {
 
 type broadcastPackageResponse struct {
 	Msg string `json:"package_msg"`
+}
+
+// read returns the HTTP status and the body that the endpoint answers with. It stops when ctx ends
+// or after requestTimeout, whichever comes first.
+func (e *explorerSvc) read(ctx context.Context, endpoint string) (int, []byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return 0, nil, err
+	}
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return 0, nil, err
+	}
+	// nolint:all
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return 0, nil, err
+	}
+
+	return resp.StatusCode, body, nil
 }

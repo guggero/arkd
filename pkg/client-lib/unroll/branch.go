@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -44,7 +45,7 @@ func NewRedeemBranch(
 // RedeemPath returns the list of transactions to broadcast in order to access the vtxo output
 // due to current P2A relay policy, we can't broadcast the branch tx until its parent tx is
 // confirmed so we'll broadcast only the first tx of every branch
-func (r *RedeemBranch) NextRedeemTx() (string, error) {
+func (r *RedeemBranch) NextRedeemTx(ctx context.Context) (string, error) {
 	nextTxToBroadcast := ""
 	for i := len(r.branch) - 1; i >= 0; i-- {
 		tx := r.branch[i]
@@ -54,12 +55,15 @@ func (r *RedeemBranch) NextRedeemTx() (string, error) {
 			continue
 		}
 
-		confirmed, _, err := r.explorer.GetTxBlockTime(tx.Txid)
+		confirmed, _, err := r.explorer.GetTxBlockTime(ctx, tx.Txid)
 
 		// if the tx is not found, it's offchain, let's break
-		if err != nil {
+		if errors.Is(err, clientlib.ErrTxNotFound) {
 			nextTxToBroadcast = tx.Txid
 			break
+		}
+		if err != nil {
+			return "", fmt.Errorf("%w: %s: %w", ErrTxStatusUnknown, tx.Txid, err)
 		}
 
 		// if found but not confirmed, it means the tx is in the mempool
@@ -73,7 +77,7 @@ func (r *RedeemBranch) NextRedeemTx() (string, error) {
 		return "", fmt.Errorf("no offchain txs found, the vtxo is already redeemed")
 	}
 
-	txs, err := r.indexer.GetVirtualTxs(context.Background(), []string{nextTxToBroadcast})
+	txs, err := r.indexer.GetVirtualTxs(ctx, []string{nextTxToBroadcast})
 	if err != nil {
 		return "", err
 	}
@@ -160,12 +164,15 @@ func (r *RedeemBranch) NextRedeemTx() (string, error) {
 	return hex.EncodeToString(txBytes.Bytes()), nil
 }
 
-func (r *RedeemBranch) ExpiresAt() (*time.Time, error) {
+func (r *RedeemBranch) ExpiresAt(ctx context.Context) (*time.Time, error) {
 	lastKnownBlocktime := int64(0)
 	for _, node := range r.branch {
-		confirmed, _, err := r.explorer.GetTxBlockTime(node.Txid)
-		if err != nil {
+		confirmed, _, err := r.explorer.GetTxBlockTime(ctx, node.Txid)
+		if errors.Is(err, clientlib.ErrTxNotFound) {
 			break
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%w: %s: %w", ErrTxStatusUnknown, node.Txid, err)
 		}
 
 		if confirmed {

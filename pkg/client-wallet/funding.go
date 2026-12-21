@@ -127,7 +127,7 @@ func (w *wallet) Balance(ctx context.Context) (*types.Balance, error) {
 	})
 
 	wg.Go(func() {
-		utxos, err := w.explorer.GetUtxos([]string{onchainAddr.Address})
+		utxos, err := w.explorer.GetUtxos(ctx, []string{onchainAddr.Address})
 		if err != nil {
 			onchainErr = err
 			return
@@ -139,7 +139,7 @@ func (w *wallet) Balance(ctx context.Context) (*types.Balance, error) {
 
 	wg.Go(func() {
 		spendable, locked, err := w.explorer.GetRedeemedVtxosBalance(
-			boardingAddr.Address, w.BoardingExitDelay,
+			ctx, boardingAddr.Address, w.BoardingExitDelay,
 		)
 		if err != nil {
 			boardingErr = err
@@ -156,7 +156,7 @@ func (w *wallet) Balance(ctx context.Context) (*types.Balance, error) {
 
 	wg.Go(func() {
 		spendable, locked, err := w.explorer.GetRedeemedVtxosBalance(
-			redeemAddr.Address, w.UnilateralExitDelay,
+			ctx, redeemAddr.Address, w.UnilateralExitDelay,
 		)
 		if err != nil {
 			redeemErr = err
@@ -456,7 +456,7 @@ func (w *wallet) getAllBoardingUtxos(ctx context.Context) ([]clientlib.Utxo, err
 	}
 
 	utxos := []clientlib.Utxo{}
-	txs, err := w.explorer.GetTxs(addr)
+	txs, err := w.explorer.GetTxs(ctx, addr)
 	if err != nil {
 		return nil, err
 	}
@@ -470,11 +470,11 @@ func (w *wallet) getAllBoardingUtxos(ctx context.Context) ([]clientlib.Utxo, err
 					utxoTime = time.Unix(tx.Status.BlockTime, 0)
 				}
 
-				txHex, err := w.explorer.GetTxHex(tx.Txid)
+				txHex, err := w.explorer.GetTxHex(ctx, tx.Txid)
 				if err != nil {
 					return nil, err
 				}
-				spentStatuses, err := w.explorer.GetTxOutspends(tx.Txid)
+				spentStatuses, err := w.explorer.GetTxOutspends(ctx, tx.Txid)
 				if err != nil {
 					return nil, err
 				}
